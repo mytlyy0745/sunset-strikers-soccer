@@ -4,7 +4,7 @@
 // moment the scene wants — so every screenshot is a real render of
 // the game's own code, and the same seed always gives the same frame.
 
-import { BALL, MATCH } from './config.js';
+import { BALL, CENTRE, MATCH, PITCH } from './config.js';
 import { makeRng } from './random.js';
 import { autopilotMove } from './ai.js';
 import { separatePlayers, shoot, stepBall, stepPlayer } from './physics.js';
@@ -87,8 +87,25 @@ function attackScene(seed) {
       // and the keeper set — and travelling toward a goal.
       const nearGoal = Math.min(Math.abs(ball.x - 96), Math.abs(ball.x - 1184));
       const towardGoal = (ball.x < 640 && ball.vx < 0) || (ball.x > 640 && ball.vx > 0);
-      if (towardGoal && nearGoal > 120 && nearGoal < 650) {
-        const score = speed - Math.abs(nearGoal - 350) * 0.5;
+      // Reject freeze-frames that read as a scrum or a touchline
+      // scramble: 3+ players within ~55 px of the ball, or the ball
+      // within ~60 px of any touchline.
+      const nearBall = [...match.home, ...match.away].filter(
+        (p) => Math.hypot(p.x - ball.x, p.y - ball.y) < 55,
+      ).length;
+      const nearLine = Math.min(
+        ball.x - PITCH.x,
+        PITCH.x + PITCH.w - ball.x,
+        ball.y - PITCH.y,
+        PITCH.y + PITCH.h - ball.y,
+      );
+      // The shooter should still be near the ball, so the frame
+      // shows who struck it.
+      const shooterNear = [...match.home, ...match.away].some(
+        (p) => Math.hypot(p.x - ball.x, p.y - ball.y) < 130,
+      );
+      if (towardGoal && nearGoal > 120 && nearGoal < 650 && nearBall < 3 && nearLine >= 60 && shooterNear) {
+        const score = speed - Math.abs(nearGoal - 350) * 0.5 - nearBall * 15;
         if (score > bestScore) {
           bestScore = score;
           best = clone(match);
@@ -114,6 +131,32 @@ function attackScene(seed) {
   for (let t = 0; t < 0.35; t += STEP) stepBall(retry, STEP);
   retry.phase = 'play';
   return retry;
+}
+
+// After a goal, spread the players out for the celebration freeze:
+// the scorer stays by the goal, the keepers stay on their lines, and
+// everyone else drifts back toward their formation spot — so the
+// frozen frame never shows a goal-mouth pile-up. Several separation
+// passes then resolve any remaining overlaps.
+function scatterCelebration(match) {
+  const goalX = match.goalTeam === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+  const team = match.goalTeam === 'home' ? match.home : match.away;
+  let scorer = null;
+  let bestD = Infinity;
+  for (const p of team) {
+    if (p.role === 'GK') continue;
+    const d = Math.hypot(p.x - goalX, p.y - CENTRE.y);
+    if (d < bestD) {
+      bestD = d;
+      scorer = p;
+    }
+  }
+  for (const p of [...match.home, ...match.away]) {
+    if (p === scorer || p.role === 'GK') continue;
+    p.x += (p.homeX - p.x) * 0.7;
+    p.y += (p.homeY - p.y) * 0.7;
+  }
+  for (let i = 0; i < 8; i += 1) separatePlayers(match);
 }
 
 function goalScene(seed) {
@@ -151,11 +194,16 @@ function goalScene(seed) {
         break;
       }
     }
-    celebrate(retry, rng, 1.4);
+    // Freeze the celebration early (~0.6 s), before the players can
+    // converge into a pile-up at the goal mouth, and scatter the
+    // non-scorers back toward their shape.
+    scatterCelebration(retry);
+    celebrate(retry, rng, 0.6);
     retry.phase = 'goal';
     return retry;
   }
-  celebrate(match, rng, 1.4);
+  scatterCelebration(match);
+  celebrate(match, rng, 0.6);
   match.phase = 'goal';
   return match;
 }
@@ -172,8 +220,12 @@ function fulltimeScene(seed) {
   }
   match.clock = 0;
   // Tidy the pitch for the final frame: back to formation, ball on
-  // the spot, so the full-time overlay sits over a calm scene.
+  // the spot, so the full-time overlay sits over a calm scene. The
+  // ball sits low on the grass, clear of the overlay text, so it
+  // stays visible in the frame.
   resetKickoff(match, 'home');
+  match.ball.x = CENTRE.x;
+  match.ball.y = 480;
   match.clock = 0;
   match.phase = 'fulltime';
   return match;

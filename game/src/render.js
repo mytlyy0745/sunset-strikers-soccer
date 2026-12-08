@@ -3,11 +3,13 @@
 // that lifts on hard shots, confetti, and the scoreboard. render.js
 // only draws — it never moves the match.
 
-import { AWAY, BALL, CANVAS, CENTRE, GOAL, HOME, MATCH, PITCH, PLAYER } from './config.js';
+import { AWAY, CANVAS, CENTRE, GOAL, HOME, MATCH, PITCH, PLAYER } from './config.js';
 import { makeRng } from './random.js';
 import { goalMouthY } from './world.js';
 
-const SHIRT_COLORS = ['#f8fafc', '#fbbf24', '#f472b6', '#34d399', '#a78bfa', '#fb7185', '#22d3ee', '#facc15'];
+// Muted stand colours: the crowd should read as rows of fans, not
+// confetti noise, so the palette stays desaturated and warm.
+const CROWD_COLORS = ['#e2e8f0', '#cbd5e1', '#94a3b8', '#fbbf24', '#fca5a5', '#86efac', '#93c5fd', '#f9a8d4', '#fde68a', '#d6d3d1'];
 
 let crowd = [];
 let confettiColors = ['#fbbf24', '#f472b6', '#34d399', '#38bdf8', '#f8fafc', '#fb923c'];
@@ -22,27 +24,31 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// A fixed crowd, one dot per seat, so the stands look full and alive
-// without any per-frame allocation.
+// A fixed crowd, one dot per seat, in clear horizontal rows so the
+// stands read as a stand. Fewer, slightly larger, muted dots than
+// before: the old dense confetti speckle drowned the sky band.
 export function buildCrowd(seed) {
   const rng = makeRng(seed);
   crowd = [];
   const bands = [
-    { x: 24, y: 74, w: CANVAS.width - 48, h: 30 },
-    { x: 24, y: 622, w: CANVAS.width - 48, h: 30 },
+    { x: 24, y: 70, w: CANVAS.width - 48, h: 40 },
+    { x: 24, y: 614, w: CANVAS.width - 48, h: 40 },
     { x: 24, y: 116, w: 56, h: 488 },
     { x: 1200, y: 116, w: 56, h: 488 },
   ];
+  const stepX = 22;
+  const stepY = 18;
   for (const band of bands) {
-    const cols = Math.floor(band.w / 13);
-    const rows = Math.floor(band.h / 13);
+    const cols = Math.floor(band.w / stepX);
+    const rows = Math.floor(band.h / stepY);
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
-        if (rng() < 0.12) continue; // a few empty seats
+        if (rng() < 0.06) continue; // a few empty seats
         crowd.push({
-          x: band.x + 7 + c * 13 + (rng() - 0.5) * 5,
-          y: band.y + 7 + r * 13 + (rng() - 0.5) * 4,
-          color: SHIRT_COLORS[Math.floor(rng() * SHIRT_COLORS.length)],
+          x: band.x + stepX / 2 + c * stepX + (rng() - 0.5) * 4,
+          y: band.y + stepY / 2 + r * stepY + (rng() - 0.5) * 3,
+          r: 4.2 + rng() * 0.9,
+          color: CROWD_COLORS[Math.floor(rng() * CROWD_COLORS.length)],
           phase: rng() * Math.PI * 2,
           speed: 2 + rng() * 3,
         });
@@ -60,12 +66,21 @@ function drawSky(ctx, time) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, CANVAS.width, CANVAS.height);
   // Low sun, sinking behind the far stand.
-  const sun = ctx.createRadialGradient(640, 66, 4, 640, 66, 90);
+  const sun = ctx.createRadialGradient(640, 66, 4, 640, 66, 170);
   sun.addColorStop(0, 'rgba(254, 243, 199, 0.95)');
   sun.addColorStop(0.4, 'rgba(251, 191, 36, 0.55)');
   sun.addColorStop(1, 'rgba(251, 191, 36, 0)');
   ctx.fillStyle = sun;
-  ctx.fillRect(520, 0, 240, 170);
+  ctx.fillRect(440, 0, 400, 260);
+  // The sun disc itself, just under the scoreboard.
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(640, 66, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+  ctx.beginPath();
+  ctx.arc(640, 66, 15, 0, Math.PI * 2);
+  ctx.fill();
   // Floodlight glow in the corners.
   for (const x of [70, 1210]) {
     const glow = ctx.createRadialGradient(x, 60, 2, x, 60, 120);
@@ -74,7 +89,6 @@ function drawSky(ctx, time) {
     ctx.fillStyle = glow;
     ctx.fillRect(x - 120, 0, 240, 180);
   }
-  void time;
 }
 
 function drawCrowd(ctx, match, time) {
@@ -83,7 +97,7 @@ function drawCrowd(ctx, match, time) {
     const bounce = Math.sin(time * fan.speed + fan.phase) * (1 + excitement * 5);
     ctx.fillStyle = fan.color;
     ctx.beginPath();
-    ctx.arc(fan.x, fan.y - Math.max(0, bounce), 3.4, 0, Math.PI * 2);
+    ctx.arc(fan.x, fan.y - Math.max(0, bounce), fan.r, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -169,10 +183,10 @@ function drawGoals(ctx) {
 
 function drawPlayer(ctx, player, controlled, time) {
   const team = player.team === 'home' ? HOME : AWAY;
-  // Shadow.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  // Long golden-hour shadow, cast toward the camera (down-screen).
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(player.x + 3, player.y + 5, PLAYER.radius, PLAYER.radius * 0.45, 0, 0, Math.PI * 2);
+  ctx.ellipse(player.x + 7, player.y + 15, PLAYER.radius * 1.15, PLAYER.radius * 0.55, 0, 0, Math.PI * 2);
   ctx.fill();
   // Controlled-player ring, pulsing gently.
   if (player === controlled) {
@@ -218,28 +232,44 @@ function drawPlayer(ctx, player, controlled, time) {
 function drawBall(ctx, match, time) {
   const ball = match.ball;
   const lift = ball.height;
-  // Motion trail on a fast ball so it reads at speed.
+  // Drawn bigger than the physics radius on purpose: the ball is a
+  // render-only 10.5 px so it stays readable at contact-sheet scale.
+  // BALL.radius in config.js (physics) is untouched.
+  const R = 10.5;
   const speed = Math.hypot(ball.vx, ball.vy);
-  if (speed > 380) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(ball.x, ball.y - lift);
-    ctx.lineTo(ball.x - (ball.vx / speed) * 34, ball.y - (ball.vy / speed) * 34 - lift);
-    ctx.stroke();
-  }
-  // Shadow stays on the grass; the ball lifts above it.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(ball.x, ball.y + 4, BALL.radius * (1 - lift / 90), BALL.radius * 0.5 * (1 - lift / 90), 0, 0, Math.PI * 2);
-  ctx.fill();
   const by = ball.y - lift;
+  // Motion trail: fading dots along the velocity, so a shot in flight
+  // reads even in a still frame.
+  if (speed > 200) {
+    const ux = ball.vx / speed;
+    const uy = ball.vy / speed;
+    for (let i = 1; i <= 6; i += 1) {
+      const fade = 1 - i / 7;
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.55 * fade).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(ball.x - ux * i * 10, by - uy * i * 10, Math.max(1.5, R * 0.75 * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Faint pulsing ring, so the eye finds the ball at a glance.
+  const pulse = 1 + Math.sin(time * 4) * 0.12;
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.4)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(ball.x, by, (R + 5) * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  // Long shadow on the grass, cast toward the camera; the ball lifts
+  // above it on hard shots.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(ball.x + 6, ball.y + 13, R * (1 - lift / 120), R * 0.5 * (1 - lift / 120), 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
-  ctx.arc(ball.x, by, BALL.radius + lift * 0.08, 0, Math.PI * 2);
+  ctx.arc(ball.x, by, R + lift * 0.08, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   // Pentagon patches, rotating as the ball rolls.
   ctx.fillStyle = '#1e293b';
@@ -247,7 +277,7 @@ function drawBall(ctx, match, time) {
   for (let i = 0; i < 3; i += 1) {
     const a = spin + (i * Math.PI * 2) / 3;
     ctx.beginPath();
-    ctx.arc(ball.x + Math.cos(a) * 3.4, by + Math.sin(a) * 3.4, 1.8, 0, Math.PI * 2);
+    ctx.arc(ball.x + Math.cos(a) * 4.8, by + Math.sin(a) * 4.8, 2.4, 0, Math.PI * 2);
     ctx.fill();
   }
 }

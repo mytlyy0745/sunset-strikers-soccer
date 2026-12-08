@@ -229,7 +229,10 @@ export function separatePlayers(match) {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.hypot(dx, dy);
-      const min = PLAYER.radius * 2 - 2;
+      // Keep a visible gap between shirts: the old 24 px minimum let
+      // the 13 px-radius circles overlap on screen, which read as a
+      // scrum in still frames. 28 px clears the 26 px diameter.
+      const min = PLAYER.radius * 2 + 2;
       if (d > 0.01 && d < min) {
         const push = (min - d) / 2;
         const nx = dx / d;

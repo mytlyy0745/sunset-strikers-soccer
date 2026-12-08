@@ -14,8 +14,6 @@ const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 // their formation spot, shifted toward the ball so the shape stays
 // compact instead of spread across the whole pitch.
 function shapeSpot(player, ball, attackingRight) {
-  const fx = attackingRight ? 0.5 : 0.5;
-  void fx;
   const shiftX = (ball.x - CENTRE.x) * 0.22;
   const shiftY = (ball.y - CENTRE.y) * 0.3;
   return { x: clamp(player.homeX + shiftX, PITCH.x + 20, PITCH.x + PITCH.w - 20), y: clamp(player.homeY + shiftY, PITCH.y + 20, PITCH.y + PITCH.h - 20) };
@@ -152,10 +150,8 @@ export function aiMove(match, player, controlled, dt, rng) {
     // Our ball: forwards run into space ahead of the carrier, the rest
     // spread out to offer a pass.
     if (player.role === 'FW') {
-      const goalX = attackingRight ? PITCH.x + PITCH.w : PITCH.x;
       const runX = clamp(ball.x + (attackingRight ? 170 : -170), PITCH.x + 40, PITCH.x + PITCH.w - 40);
       const runY = clamp(player.homeY + (player.num === 9 ? -70 : 70), PITCH.y + 30, PITCH.y + PITCH.h - 30);
-      void goalX;
       return seek(player, runX, runY);
     }
     const spot = shapeSpot(player, ball, attackingRight);
