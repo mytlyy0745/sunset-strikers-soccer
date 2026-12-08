@@ -1,0 +1,9 @@
+best-soccer-game-20261207-1600-kit/
+kit.tar.gz
+competition.json
+requirements.json
+out/
+out2/
+shots-test/
+node_modules/
+.DS_Store
